@@ -5,7 +5,12 @@ plugins {
 
 android {
     namespace = "com.ofand04.freehostscanner"
-    compileSdk = 37
+
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "com.ofand04.freehostscanner"
@@ -30,7 +35,6 @@ android {
         unitTests.isReturnDefaultValues = true
     }
 }
-
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
