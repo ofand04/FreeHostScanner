@@ -40,10 +40,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          yes | sdkmanager --licenses
-          sdkmanager "platforms;android-37.2" "build-tools;36.0.0" "platform-tools"
+          sdkmanager --licenses < <(yes)
+          for attempt in 1 2 3; do
+            if sdkmanager --install "platforms;android-37.2" "build-tools;36.0.0" "platform-tools"; then
+              installed=1
+              break
+            fi
+            installed=0
+            if [ "$attempt" -lt 3 ]; then
+              sleep "$((attempt * 10))"
+            fi
+          done
+          test "${installed:-0}" -eq 1
           test -s "$ANDROID_HOME/platforms/android-37.2/android.jar"
           test -x "$ANDROID_HOME/build-tools/36.0.0/aapt"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
 
       - name: Set up Gradle 9.6.0
         uses: gradle/actions/setup-gradle@v6
@@ -51,13 +62,16 @@ jobs:
           gradle-version: "9.6.0"
 
       - name: Verify build environment
+        shell: bash
         run: |
+          set -euo pipefail
           java -version
           gradle --version
           test -s "$ANDROID_HOME/platforms/android-37.2/android.jar"
+          grep -F 'minorApiLevel = 2' app/build.gradle.kts
 
-      - name: Run unit tests and build debug APK
-        run: gradle --no-daemon --stacktrace clean testDebugUnitTest assembleDebug
+      - name: Run tests, lint, and build debug APK
+        run: gradle --no-daemon --stacktrace clean testDebugUnitTest lintDebug assembleDebug
 
       - name: Verify and prepare APK
         shell: bash
@@ -65,6 +79,9 @@ jobs:
           set -euo pipefail
           APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK_PATH"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK_PATH"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK_PATH" > "$RUNNER_TEMP/apk-badging.txt"
+          grep -F "package: name='com.ofand04.freehostscanner'" "$RUNNER_TEMP/apk-badging.txt"
           mkdir -p release-output
           cp "$APK_PATH" release-output/FreeHostScanner-debug.apk
           sha256sum release-output/FreeHostScanner-debug.apk > release-output/FreeHostScanner-debug.apk.sha256
