@@ -14,6 +14,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -36,6 +37,7 @@ class MainActivity : ComponentActivity() {
 private fun FreeHostScannerApp() {
     val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(0) }
+    var pendingHost by remember { mutableStateOf<String?>(null) }
     val titles = listOf("Home", "Scan", "Domains", "VPN", "Speed")
 
     MaterialTheme(
@@ -62,9 +64,25 @@ private fun FreeHostScannerApp() {
                 }
             ) { padding ->
                 when (selectedTab) {
-                    0 -> DashboardScreen(Modifier.padding(padding), onScan = { selectedTab = 1 }, onVpn = { selectedTab = 3 })
-                    1 -> ScannerScreen(context, Modifier.padding(padding))
-                    2 -> WordlistScreen(context, Modifier.padding(padding))
+                    0 -> DashboardScreen(
+                        Modifier.padding(padding),
+                        onScan = { selectedTab = 1 },
+                        onVpn = { selectedTab = 3 }
+                    )
+                    1 -> ScannerScreen(
+                        context,
+                        Modifier.padding(padding),
+                        initialHost = pendingHost,
+                        onInitialHostConsumed = { pendingHost = null }
+                    )
+                    2 -> WordlistScreen(
+                        context,
+                        Modifier.padding(padding),
+                        onScanHost = { host ->
+                            pendingHost = host
+                            selectedTab = 1
+                        }
+                    )
                     3 -> VpnScreen(context, Modifier.padding(padding))
                     else -> PerformanceScreen(context, Modifier.padding(padding))
                 }

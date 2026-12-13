@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,12 +30,26 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun ScannerScreen(context: Context, modifier: Modifier = Modifier) {
+fun ScannerScreen(
+    context: Context,
+    modifier: Modifier = Modifier,
+    initialHost: String? = null,
+    onInitialHostConsumed: () -> Unit = {}
+) {
     var host by remember { mutableStateOf("") }
     var report by remember { mutableStateOf<HostDiagnostics.Report?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var scanning by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(initialHost) {
+        if (!initialHost.isNullOrBlank()) {
+            host = initialHost
+            report = null
+            error = null
+            onInitialHostConsumed()
+        }
+    }
 
     Column(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -61,7 +76,9 @@ fun ScannerScreen(context: Context, modifier: Modifier = Modifier) {
                         scanning = true
                         scope.launch {
                             try {
-                                report = withContext(Dispatchers.IO) { HostDiagnostics.scan(normalized) }
+                                report = withContext(Dispatchers.IO) {
+                                    HostDiagnostics.scan(normalized)
+                                }
                             } catch (exception: Exception) {
                                 error = exception.message ?: "The check failed."
                             } finally {
@@ -75,28 +92,44 @@ fun ScannerScreen(context: Context, modifier: Modifier = Modifier) {
             },
             enabled = !scanning,
             modifier = Modifier.fillMaxWidth()
-        ) { Text(if (scanning) "Checking…" else "Check host") }
+        ) {
+            Text(if (scanning) "Checking…" else "Check host")
+        }
 
         if (scanning) CircularProgressIndicator()
         error?.let { InfoCard("Result", it) }
+
         report?.let { result ->
             Card {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
                     Text(result.host, style = MaterialTheme.typography.titleLarge)
                     KeyValueRow("DNS", result.dnsMillis?.let { "$it ms" } ?: "Failed")
                     KeyValueRow("TCP port 443", result.tcp443Millis?.let { "$it ms" } ?: "Failed")
                     KeyValueRow("HTTPS request", result.httpsMillis?.let { "$it ms" } ?: "Failed")
                     KeyValueRow("HTTP status", result.httpStatus?.toString() ?: "No response")
-                    if (!result.tlsSubject.isNullOrBlank()) Text("TLS certificate: ${result.tlsSubject}")
-                    if (result.addresses.isNotEmpty()) Text("Resolved addresses: ${result.addresses.joinToString()}")
-                    result.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    if (!result.tlsSubject.isNullOrBlank()) {
+                        Text("TLS certificate: ${result.tlsSubject}")
+                    }
+                    if (result.addresses.isNotEmpty()) {
+                        Text("Resolved addresses: ${result.addresses.joinToString()}")
+                    }
+                    result.error?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error)
+                    }
                 }
             }
             InfoCard(
                 "Interpretation",
-                "These results only describe ordinary network reachability. HTTP status, DNS resolution, TLS success and VPN connectivity do not establish zero-rated or free carrier billing."
+                "These results describe ordinary network reachability. DNS resolution, TLS success and VPN connectivity do not establish zero-rated or free carrier billing."
             )
         }
-        InfoCard("Checks performed", "DNS resolution, a TCP connection to port 443, and a standard HTTPS HEAD request with normal certificate validation. No custom Host/SNI payloads are generated.")
+
+        InfoCard(
+            "Checks performed",
+            "DNS resolution, a TCP connection to port 443, and a standard HTTPS HEAD request with normal certificate validation. No custom Host/SNI payloads are generated."
+        )
     }
 }
