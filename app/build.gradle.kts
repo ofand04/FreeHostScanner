@@ -31,6 +31,12 @@ android {
         isCoreLibraryDesugaringEnabled = true
     }
 
+    packaging {
+        resources {
+            excludes += "META-INF/DEPENDENCIES"
+        }
+    }
+
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
